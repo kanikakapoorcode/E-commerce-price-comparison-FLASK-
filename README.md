@@ -261,7 +261,7 @@ flowchart TD
 Client[Client / Frontend]
 
 %% Entry: Flask App
-Client -->|HTTP GET /search, /compare, /products, /health| Flask[Flask App (Routes)]
+Client -->|HTTP GET /search, /compare, /products, /health| Flask[Flask App Routes]
 
 %% Shared components
 Flask --> RL[Rate Limiter<br/>FixedWindowRateLimiter]
@@ -275,9 +275,9 @@ DBCheck --> Health
 Health --> Client
 
 %% /search
-Router -->|/search| SearchRoute[/Search Route/]
+Router -->|/search| SearchRoute[Search Route]
 SearchRoute --> ValidateSearch[Validate & parse query<br/>q, page, per_page, sort, order]
-ValidateSearch --> SearchCache{Search TTL Cache<br/>(key=search:q)}
+ValidateSearch --> SearchCache{Search TTL Cache<br/>key=search:q}
 SearchCache -->|Hit| SearchRespCached[Build paginated response]
 SearchRespCached --> Client
 
@@ -294,56 +294,56 @@ subgraph Scrapers
   Http1 -->|HTML| BooksBS4[BeautifulSoup Parser]
   Http2 -->|HTML| ScrapemeBS4[BeautifulSoup Parser]
 
-  BooksBS4 --> RawItems1[Raw items<br/>{name, price_text, rating, url, source}]
-  ScrapemeBS4 --> RawItems2[Raw items<br/>{name, price_text, rating, url, source}]
+  BooksBS4 --> RawItems1["Raw items<br/>{name, price_text, rating, url, source}"]
+  ScrapemeBS4 --> RawItems2["Raw items<br/>{name, price_text, rating, url, source}"]
 end
 
 RawItems1 --> MergeRaw[Merge raw items]
 RawItems2 --> MergeRaw
 
-MergeRaw --> Normalize[Normalize & Fuzzy Dedup<br/>title→canonical_key,<br/>price→USD cents,<br/>rating→0–5,<br/>SequenceMatcher clustering]
+MergeRaw --> Normalize["Normalize & Fuzzy Dedup<br/>title→canonical_key,<br/>price→USD cents,<br/>rating→0–5,<br/>SequenceMatcher clustering"]
 
 Normalize --> Upsert[Product Service<br/>bulk upsert]
 Upsert --> DB[(SQLite DB<br/>Product & ProductSource)]
 
-Normalize --> NormResults[Canonical products<br/>{id, name, price, rating, sources}]
+Normalize --> NormResults["Canonical products<br/>{id, name, price, rating, sources}"]
 
 NormResults --> StoreSearchCache[Store in Search TTL Cache]
 StoreSearchCache --> SearchResp[Build paginated + sorted response]
 SearchResp --> Client
 
 %% /compare
-Router -->|/compare| CompareRoute[/Compare Route/]
+Router -->|/compare| CompareRoute[Compare Route]
 CompareRoute --> CompareMode{ids or q?}
 
 CompareMode -->|ids| LoadByIds[Fetch products by IDs<br/>from DB]
-LoadByIds --> CompareSort1[Sort by metric<br/>(price or rating)]
+LoadByIds --> CompareSort1["Sort by metric<br/>(price or rating)"]
 CompareSort1 --> CompareResp1[Pick best_id + items]
 CompareResp1 --> Client
 
-CompareMode -->|q, k| CompareSearch[Call Search Service (reuse)]
+CompareMode -->|q, k| CompareSearch[Call Search Service reuse]
 CompareSearch --> CompareSort2[Sort by metric,<br/>take top K]
 CompareSort2 --> CompareResp2[Pick best_id + items + sources]
 CompareResp2 --> Client
 
 %% /products
-Router -->|/products/<id>| ProductById[/Product Detail by ID/]
-Router -->|/products?url=| ProductByUrl[/Product Detail by URL/]
+Router -->|products/id| ProductById[Product Detail by ID]
+Router -->|products?url=| ProductByUrl[Product Detail by URL]
 
-ProductById --> LoadProd[Load Product (+sources) from DB]
+ProductById --> LoadProd[Load Product +sources from DB]
 ProductByUrl --> LoadByUrl[Load Product via ProductSource.url join]
 LoadByUrl --> LoadProd
 
-LoadProd --> StaleCheck{Stale?<br/>age > PRODUCT_STALE_TTL}
-StaleCheck -->|No| DetailResp[Build detail JSON<br/>{name, price, rating,<br/>sources, last_updated, stale=false}]
+LoadProd --> StaleCheck{"Stale?<br/>age > PRODUCT_STALE_TTL"}
+StaleCheck -->|No| DetailResp["Build detail JSON<br/>{name, price, rating,<br/>sources, last_updated, stale=false}"]
 DetailResp --> Client
 
 StaleCheck -->|Yes| ScheduleRefresh[Submit background refresh task<br/>to ThreadPoolExecutor]
-ScheduleRefresh --> RefreshTask[Background refresh<br/>(per-source)]
+ScheduleRefresh --> RefreshTask["Background refresh<br/>(per-source)"]
 RefreshTask --> HttpDetail[Polite HTTP Client + Scraper detail]
 HttpDetail --> DetailNormalize[Re-normalize price & rating]
 DetailNormalize --> UpdateDB[Update Product & ProductSource in DB]
-UpdateDB --> DetailResp2[Detail JSON<br/>stale=true (client sees old but usable data)]
+UpdateDB --> DetailResp2["Detail JSON<br/>stale=true (client sees old but usable data)"]
 DetailResp2 --> Client
 
 %% Polite HTTP internals
